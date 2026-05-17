@@ -1,0 +1,26 @@
+{
+  "compilerOptions": {
+    "module": "commonjs",
+    "moduleResolution": "node",
+    "esModuleInterop": true,
+    "declaration": true,
+    "removeComments": true,
+    "emitDecoratorMetadata": true,
+    "experimentalDecorators": true,
+    "allowSyntheticDefaultImports": true,
+    "target": "ES2021",
+    "sourceMap": true,
+    "outDir": "./dist",
+    "baseUrl": "./",
+    "incremental": true,
+    "skipLibCheck": true,
+    "strictNullChecks": true,
+    "noImplicitAny": false,
+    "paths": {
+      "@erp-chile/shared-types": ["../../packages/shared-types/src"],
+      "@erp-chile/shared-types/*": ["../../packages/shared-types/src/*"],
+      "@erp-chile/shared-utils": ["../../packages/shared-utils/src"],
+      "@erp-chile/shared-utils/*": ["../../packages/shared-utils/src/*"]
+    }
+  }
+}

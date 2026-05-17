@@ -1,0 +1,71 @@
+import { PrismaService } from '../../../../shared/database/prisma.service';
+import { AccountingPostingService } from '../../../accounting/application/services/accounting-posting.service';
+import { AccountDeterminationService } from '../../../customizing/application/services/account-determination.service';
+import { CreatePayrollRunDto, ProcessPayrollRunDto, PostPayrollRunDto } from '../dtos/payroll.dto';
+export declare class PayrollRunCommand {
+    private readonly prisma;
+    private readonly posting;
+    private readonly accountDetermination;
+    private readonly logger;
+    constructor(prisma: PrismaService, posting: AccountingPostingService, accountDetermination: AccountDeterminationService);
+    create(dto: CreatePayrollRunDto, userId: string, userName: string): Promise<{
+        id: string;
+        createdAt: Date;
+        updatedAt: Date;
+        name: string;
+        status: string;
+        companyId: string;
+        year: number;
+        month: number;
+        closedAt: Date | null;
+        closedBy: string | null;
+        createdBy: string | null;
+        createdByName: string | null;
+        postedAt: Date | null;
+        postedBy: string | null;
+        journalEntryId: string | null;
+        uf: import("@prisma/client/runtime/library").Decimal;
+        utm: import("@prisma/client/runtime/library").Decimal;
+        imm: import("@prisma/client/runtime/library").Decimal;
+        totalGross: import("@prisma/client/runtime/library").Decimal;
+        totalNet: import("@prisma/client/runtime/library").Decimal;
+        totalEmployer: import("@prisma/client/runtime/library").Decimal;
+        employeeCount: number;
+    }>;
+    process(runId: string, dto: ProcessPayrollRunDto, userId: string): Promise<{
+        processed: number;
+        totalGross: number;
+        totalNet: number;
+        totalEmployer: number;
+    }>;
+    post(runId: string, dto: PostPayrollRunDto, userId: string, userName: string, ip?: string): Promise<{
+        runId: string;
+        journalEntryId: string;
+        correlative: number;
+        employeeCount: number;
+    }>;
+    close(runId: string, companyId: string, userId: string): Promise<{
+        id: string;
+        createdAt: Date;
+        updatedAt: Date;
+        name: string;
+        status: string;
+        companyId: string;
+        year: number;
+        month: number;
+        closedAt: Date | null;
+        closedBy: string | null;
+        createdBy: string | null;
+        createdByName: string | null;
+        postedAt: Date | null;
+        postedBy: string | null;
+        journalEntryId: string | null;
+        uf: import("@prisma/client/runtime/library").Decimal;
+        utm: import("@prisma/client/runtime/library").Decimal;
+        imm: import("@prisma/client/runtime/library").Decimal;
+        totalGross: import("@prisma/client/runtime/library").Decimal;
+        totalNet: import("@prisma/client/runtime/library").Decimal;
+        totalEmployer: import("@prisma/client/runtime/library").Decimal;
+        employeeCount: number;
+    }>;
+}

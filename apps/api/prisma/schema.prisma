@@ -1,0 +1,747 @@
+generator client {
+  provider        = "prisma-client-js"
+  previewFeatures = ["multiSchema"]
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+  schemas  = ["public", "tenant_template"]
+}
+
+// ============================================================
+// PUBLIC SCHEMA — infraestructura SaaS compartida
+// ============================================================
+
+model Tenant {
+  id          String    @id @default(uuid())
+  slug        String    @unique
+  name        String
+  plan        String    @default("STARTER")
+  status      String    @default("TRIAL")
+  schemaName  String    @unique
+  trialEndsAt DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  memberships TenantMembership[]
+
+  @@map("tenants")
+  @@schema("public")
+}
+
+model GlobalUser {
+  id             String    @id @default(uuid())
+  email          String    @unique
+  hashedPassword String
+  fullName       String
+  globalRole     String    @default("USER")
+  isActive       Boolean   @default(true)
+  lastLoginAt    DateTime?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  memberships   TenantMembership[]
+  refreshTokens RefreshToken[]
+
+  @@map("global_users")
+  @@schema("public")
+}
+
+model TenantMembership {
+  id        String   @id @default(uuid())
+  tenantId  String
+  userId    String
+  isOwner   Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  tenant Tenant     @relation(fields: [tenantId], references: [id])
+  user   GlobalUser @relation(fields: [userId], references: [id])
+
+  @@unique([tenantId, userId])
+  @@map("tenant_memberships")
+  @@schema("public")
+}
+
+model RefreshToken {
+  id        String   @id @default(uuid())
+  userId    String
+  token     String   @unique
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  user GlobalUser @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("refresh_tokens")
+  @@schema("public")
+}
+
+// ============================================================
+// TENANT_TEMPLATE SCHEMA — estructura replicada por tenant
+// En runtime se usa SET LOCAL search_path para apuntar al
+// schema correcto (tenant_lcr, tenant_empresa2, etc.)
+// ============================================================
+
+model Company {
+  id           String   @id @default(uuid())
+  rut          String   @unique
+  businessName String
+  tradeName    String?
+  address      String?
+  commune      String?
+  city         String?
+  region       String?
+  phone        String?
+  email        String?
+  industry     String
+  template     String
+  taxRegime    String
+  currency     String   @default("CLP")
+  status       String   @default("ACTIVE")
+  logoUrl      String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  branches                  Branch[]
+  userCompanyRoles          UserCompanyRole[]
+  accounts                  Account[]
+  periods                   AccountingPeriod[]
+  costCenters               CostCenter[]
+  projects                  Project[]
+  suppliers                 Supplier[]
+  purchaseInvoices          PurchaseInvoice[]
+  employees                 Employee[]
+  payrollRuns               PayrollRun[]
+  documentClasses           DocumentClass[]
+  numberRanges              NumberRange[]
+  movementTypeConfigs       MovementTypeConfig[]
+  accountDeterminationRules AccountDeterminationRule[]
+  materials                 Material[]
+  serviceMasters            ServiceMaster[]
+  warehouses                Warehouse[]
+  logisticCenters           LogisticCenter[]
+
+  @@map("companies")
+  @@schema("tenant_template")
+}
+
+model Branch {
+  id             String   @id @default(uuid())
+  companyId      String
+  name           String
+  address        String?
+  isHeadquarters Boolean  @default(false)
+  isActive       Boolean  @default(true)
+  createdAt      DateTime @default(now())
+
+  company Company @relation(fields: [companyId], references: [id])
+
+  @@map("branches")
+  @@schema("tenant_template")
+}
+
+model UserCompanyRole {
+  id        String   @id @default(uuid())
+  userId    String
+  companyId String
+  branchId  String?
+  role      String
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+
+  company Company @relation(fields: [companyId], references: [id])
+
+  @@unique([userId, companyId])
+  @@map("user_company_roles")
+  @@schema("tenant_template")
+}
+
+model Account {
+  id                String   @id @default(uuid())
+  companyId         String
+  code              String
+  name              String
+  fullPath          String?
+  accountType       String
+  nature            String?
+  level             Int
+  isGroup           Boolean  @default(false)
+  isActive          Boolean  @default(true)
+  parentId          String?
+  taxCode           String?
+  ifrsClass         String?
+  notes             String?
+  sortOrder         Int?
+  description       String?
+  allowsCostCenter  Boolean  @default(false)
+  allowsProject     Boolean  @default(false)
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  company              Company              @relation(fields: [companyId], references: [id])
+  parent               Account?             @relation("AccountTree", fields: [parentId], references: [id])
+  children             Account[]            @relation("AccountTree")
+  journalEntryLines    JournalEntryLine[]
+  budgetLines          ProjectBudgetLine[]
+  purchaseInvoiceLines PurchaseInvoiceLine[]
+
+  @@unique([companyId, code])
+  @@map("accounts")
+  @@schema("tenant_template")
+}
+
+model AccountingPeriod {
+  id        String    @id @default(uuid())
+  companyId String
+  year      Int
+  month     Int
+  name      String
+  startDate DateTime
+  endDate   DateTime
+  status    String    @default("OPEN")
+  openedAt  DateTime?
+  openedBy  String?
+  closedAt  DateTime?
+  closedBy  String?
+  lockedAt  DateTime?
+  lockedBy  String?
+  createdAt DateTime  @default(now())
+
+  company        Company        @relation(fields: [companyId], references: [id])
+  journalEntries JournalEntry[]
+
+  @@unique([companyId, year, month])
+  @@map("accounting_periods")
+  @@schema("tenant_template")
+}
+
+model JournalEntry {
+  id                 String    @id @default(uuid())
+  companyId          String
+  branchId           String?
+  periodId           String
+  correlative        Int
+  entryType          String    @default("MANUAL")
+  accountingDate     DateTime
+  documentDate       DateTime?
+  description        String
+  status             String    @default("DRAFT")
+  originModule       String?
+  originDocumentId   String?
+  originDocumentType String?
+  reversalOfEntryId  String?
+  reversedByEntryId  String?
+  createdAt          DateTime  @default(now())
+  createdBy          String
+  createdByName      String
+  createdByIp        String?
+  postedAt           DateTime?
+  postedBy           String?
+
+  period AccountingPeriod   @relation(fields: [periodId], references: [id])
+  lines  JournalEntryLine[]
+  // reversalOfEntryId y reversedByEntryId se consultan manualmente (evita complejidad de auto-relación Prisma)
+
+  @@unique([companyId, correlative])
+  @@map("journal_entries")
+  @@schema("tenant_template")
+}
+
+model JournalEntryLine {
+  id                String  @id @default(uuid())
+  journalEntryId    String
+  companyId         String
+  periodId          String
+  lineNumber        Int
+  accountId         String
+  debit             Decimal @default(0) @db.Decimal(18, 2)
+  credit            Decimal @default(0) @db.Decimal(18, 2)
+  costCenterId      String?
+  projectId         String?
+  description       String?
+  currency          String  @default("CLP")
+  exchangeRate      Decimal @default(1) @db.Decimal(12, 6)
+  externalReference String?
+
+  journalEntry JournalEntry @relation(fields: [journalEntryId], references: [id], onDelete: Cascade)
+  account      Account      @relation(fields: [accountId], references: [id])
+  costCenter   CostCenter?  @relation(fields: [costCenterId], references: [id])
+  project      Project?     @relation(fields: [projectId], references: [id])
+
+  @@map("journal_entry_lines")
+  @@schema("tenant_template")
+}
+
+model CostCenter {
+  id        String   @id @default(uuid())
+  companyId String
+  code      String
+  name      String
+  type      String
+  parentId  String?
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+
+  company           Company            @relation(fields: [companyId], references: [id])
+  parent            CostCenter?        @relation("CostCenterTree", fields: [parentId], references: [id])
+  children          CostCenter[]       @relation("CostCenterTree")
+  journalEntryLines JournalEntryLine[]
+
+  @@unique([companyId, code])
+  @@map("cost_centers")
+  @@schema("tenant_template")
+}
+
+model Project {
+  id                String    @id @default(uuid())
+  companyId         String
+  costCenterId      String?
+  code              String
+  name              String
+  projectType       String
+  contractType      String
+  clientName        String?
+  clientRut         String?
+  contractAmount    Decimal?  @db.Decimal(18, 2)
+  budgetAmount      Decimal?  @db.Decimal(18, 2)
+  startDate         DateTime?
+  estimatedEndDate  DateTime?
+  actualEndDate     DateTime?
+  status            String    @default("PLANNING")
+  completionPercent Decimal   @default(0) @db.Decimal(5, 2)
+  worksiteAddress   String?
+  notes             String?
+  createdBy         String?
+  createdByName     String?
+  closedAt          DateTime?
+  closedBy          String?
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+
+  company           Company              @relation(fields: [companyId], references: [id])
+  journalEntryLines JournalEntryLine[]
+  budgetLines       ProjectBudgetLine[]
+
+  @@unique([companyId, code])
+  @@map("projects")
+  @@schema("tenant_template")
+}
+
+model ProjectBudgetLine {
+  id          String   @id @default(uuid())
+  projectId   String
+  companyId   String
+  accountId   String
+  description String
+  quantity    Decimal  @default(1) @db.Decimal(12, 3)
+  unitCost    Decimal  @db.Decimal(18, 2)
+  totalCost   Decimal  @db.Decimal(18, 2)
+  phase       String?
+  sortOrder   Int      @default(0)
+  createdAt   DateTime @default(now())
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  account Account @relation(fields: [accountId], references: [id])
+
+  @@map("project_budget_lines")
+  @@schema("tenant_template")
+}
+
+// ══════════════════════════════════════════════════════════════════
+// CUSTOMIZING / PARAMETRIZACIÓN
+// ══════════════════════════════════════════════════════════════════
+
+model DocumentClass {
+  id          String   @id @default(uuid())
+  companyId   String
+  code        String
+  name        String
+  module      String
+  prefix      String?
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+
+  company      Company       @relation(fields: [companyId], references: [id])
+  numberRanges NumberRange[]
+
+  @@unique([companyId, code])
+  @@map("document_classes")
+  @@schema("tenant_template")
+}
+
+model NumberRange {
+  id              String   @id @default(uuid())
+  companyId       String
+  documentClassId String
+  year            Int
+  rangeFrom       Int      @default(1)
+  rangeTo         Int      @default(999999)
+  currentValue    Int      @default(0)
+  isActive        Boolean  @default(true)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  company       Company       @relation(fields: [companyId], references: [id])
+  documentClass DocumentClass @relation(fields: [documentClassId], references: [id])
+
+  @@unique([companyId, documentClassId, year])
+  @@map("number_ranges")
+  @@schema("tenant_template")
+}
+
+model MovementTypeConfig {
+  id           String   @id @default(uuid())
+  companyId    String
+  code         String
+  name         String
+  direction    String
+  valuationType String  @default("WAVC")
+  autoPost     Boolean  @default(true)
+  reverseOf    String?
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now())
+
+  company Company @relation(fields: [companyId], references: [id])
+
+  @@unique([companyId, code])
+  @@map("movement_type_configs")
+  @@schema("tenant_template")
+}
+
+model AccountDeterminationRule {
+  id              String   @id @default(uuid())
+  companyId       String
+  module          String
+  transactionType String
+  accountCode     String
+  description     String?
+  priority        Int      @default(0)
+  isActive        Boolean  @default(true)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  company Company @relation(fields: [companyId], references: [id])
+
+  @@unique([companyId, module, transactionType])
+  @@map("account_determination_rules")
+  @@schema("tenant_template")
+}
+
+// ══════════════════════════════════════════════════════════════════
+// MAESTRO DE MATERIALES, SERVICIOS Y LOGÍSTICA
+// ══════════════════════════════════════════════════════════════════
+
+model Material {
+  id            String   @id @default(uuid())
+  companyId     String
+  code          String
+  name          String
+  description   String?
+  materialType  String   @default("ROH")
+  unitOfMeasure String   @default("UN")
+  purchaseUom   String?
+  grossWeight   Decimal? @db.Decimal(12, 3)
+  netWeight     Decimal? @db.Decimal(12, 3)
+  weightUnit    String?
+  storageClass  String?
+  minStock      Decimal? @db.Decimal(12, 3)
+  maxStock      Decimal? @db.Decimal(12, 3)
+  reorderPoint  Decimal? @db.Decimal(12, 3)
+  standardCost  Decimal? @db.Decimal(18, 2)
+  lastCost      Decimal? @db.Decimal(18, 2)
+  avgCost       Decimal? @db.Decimal(18, 2)
+  accountCode   String?
+  isActive      Boolean  @default(true)
+  createdBy     String?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  company Company @relation(fields: [companyId], references: [id])
+
+  @@unique([companyId, code])
+  @@map("materials")
+  @@schema("tenant_template")
+}
+
+model ServiceMaster {
+  id            String   @id @default(uuid())
+  companyId     String
+  code          String
+  name          String
+  description   String?
+  serviceType   String   @default("GENERAL")
+  unitOfMeasure String   @default("UN")
+  standardPrice Decimal? @db.Decimal(18, 2)
+  currency      String   @default("CLP")
+  taxCode       String?
+  accountCode   String?
+  isActive      Boolean  @default(true)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  company Company @relation(fields: [companyId], references: [id])
+
+  @@unique([companyId, code])
+  @@map("service_masters")
+  @@schema("tenant_template")
+}
+
+model Warehouse {
+  id            String   @id @default(uuid())
+  companyId     String
+  branchId      String?
+  code          String
+  name          String
+  address       String?
+  warehouseType String   @default("GENERAL")
+  isActive      Boolean  @default(true)
+  createdAt     DateTime @default(now())
+
+  company Company @relation(fields: [companyId], references: [id])
+
+  @@unique([companyId, code])
+  @@map("warehouses")
+  @@schema("tenant_template")
+}
+
+model LogisticCenter {
+  id        String   @id @default(uuid())
+  companyId String
+  code      String
+  name      String
+  address   String?
+  region    String?
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+
+  company Company @relation(fields: [companyId], references: [id])
+
+  @@unique([companyId, code])
+  @@map("logistic_centers")
+  @@schema("tenant_template")
+}
+
+// ══════════════════════════════════════════════════════════════════
+// MÓDULO DE COMPRAS
+// ══════════════════════════════════════════════════════════════════
+
+model Supplier {
+  id           String   @id @default(uuid())
+  companyId    String
+  rut          String
+  name         String
+  tradeName    String?
+  address      String?
+  city         String?
+  phone        String?
+  email        String?
+  contactName  String?
+  paymentTerms Int      @default(30)   // días plazo pago
+  isActive     Boolean  @default(true)
+  notes        String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  company          Company           @relation(fields: [companyId], references: [id])
+  purchaseInvoices PurchaseInvoice[]
+
+  @@unique([companyId, rut])
+  @@map("suppliers")
+  @@schema("tenant_template")
+}
+
+model PurchaseInvoice {
+  id               String    @id @default(uuid())
+  companyId        String
+  supplierId       String
+  branchId         String?
+  projectId        String?
+  costCenterId     String?
+  // Datos del documento
+  documentType     String    // FACTURA, BOLETA, LIQUIDACION, NOTA_DEBITO, NOTA_CREDITO
+  folio            String
+  invoiceDate      DateTime
+  dueDate          DateTime?
+  receptionDate    DateTime?
+  // Montos
+  netAmount        Decimal   @db.Decimal(18, 2)
+  taxAmount        Decimal   @db.Decimal(18, 2)
+  totalAmount      Decimal   @db.Decimal(18, 2)
+  taxRate          Decimal   @default(0.19) @db.Decimal(5, 4)
+  exemptAmount     Decimal   @default(0) @db.Decimal(18, 2)
+  // Estado
+  status           String    @default("PENDING")   // PENDING, POSTED, PAID, CANCELLED
+  // Contabilidad
+  journalEntryId   String?
+  postedAt         DateTime?
+  postedBy         String?
+  // Pago
+  paidAt           DateTime?
+  paidBy           String?
+  paymentReference String?
+  // Metadata
+  description      String?
+  notes            String?
+  createdBy        String?
+  createdByName    String?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  company  Company               @relation(fields: [companyId], references: [id])
+  supplier Supplier              @relation(fields: [supplierId], references: [id])
+  lines    PurchaseInvoiceLine[]
+
+  @@unique([companyId, supplierId, documentType, folio])
+  @@map("purchase_invoices")
+  @@schema("tenant_template")
+}
+
+model PurchaseInvoiceLine {
+  id          String  @id @default(uuid())
+  invoiceId   String
+  companyId   String
+  lineNumber  Int
+  accountId   String
+  projectId   String?
+  description String
+  quantity    Decimal @default(1) @db.Decimal(12, 3)
+  unitPrice   Decimal @db.Decimal(18, 2)
+  netAmount   Decimal @db.Decimal(18, 2)
+  taxable     Boolean @default(true)
+
+  invoice PurchaseInvoice @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  account Account         @relation(fields: [accountId], references: [id])
+
+  @@map("purchase_invoice_lines")
+  @@schema("tenant_template")
+}
+
+// ══════════════════════════════════════════════════════════════════
+// MÓDULO DE REMUNERACIONES
+// ══════════════════════════════════════════════════════════════════
+
+model Employee {
+  id                 String    @id @default(uuid())
+  companyId          String
+  branchId           String?
+  costCenterId       String?
+  projectId          String?
+  // Identificación
+  rut                String
+  firstName          String
+  lastName           String
+  email              String?
+  phone              String?
+  // Contrato
+  contractType       String    // INDEFINIDO, PLAZO_FIJO, OBRA_FAENA, HONORARIOS
+  startDate          DateTime
+  endDate            DateTime?
+  position           String
+  department         String?
+  // Remuneración base
+  baseSalary         Decimal   @db.Decimal(18, 2)
+  salaryType         String    @default("MENSUAL")   // MENSUAL, DIARIO, HORA
+  colacion           Decimal   @default(0) @db.Decimal(18, 2)
+  movilizacion       Decimal   @default(0) @db.Decimal(18, 2)
+  // Previsión
+  afpCode            String    @default("CAPITAL")
+  afpRate            Decimal   @default(0.1044) @db.Decimal(6, 4)  // tasa AFP empleado
+  healthSystem       String    @default("FONASA")
+  healthRate         Decimal   @default(0.07) @db.Decimal(6, 4)
+  mutualRate         Decimal   @default(0.0093) @db.Decimal(6, 4)
+  // Estado
+  status             String    @default("ACTIVE")  // ACTIVE, INACTIVE, TERMINATED
+  terminationDate    DateTime?
+  terminationReason  String?
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+
+  company        Company        @relation(fields: [companyId], references: [id])
+  payrollEntries PayrollEntry[]
+
+  @@unique([companyId, rut])
+  @@map("employees")
+  @@schema("tenant_template")
+}
+
+model PayrollRun {
+  id             String    @id @default(uuid())
+  companyId      String
+  year           Int
+  month          Int
+  name           String
+  status         String    @default("DRAFT")   // DRAFT, CLOSED, POSTED
+  // Parámetros del proceso (UF, UTM, IMM del mes)
+  uf             Decimal   @db.Decimal(10, 2)
+  utm            Decimal   @db.Decimal(10, 2)
+  imm            Decimal   @db.Decimal(18, 2)  // Ingreso Mínimo Mensual
+  // Totales
+  totalGross     Decimal   @default(0) @db.Decimal(18, 2)
+  totalNet       Decimal   @default(0) @db.Decimal(18, 2)
+  totalEmployer  Decimal   @default(0) @db.Decimal(18, 2)
+  employeeCount  Int       @default(0)
+  // Contabilidad
+  journalEntryId String?
+  postedAt       DateTime?
+  postedBy       String?
+  // Audit
+  createdBy      String?
+  createdByName  String?
+  closedAt       DateTime?
+  closedBy       String?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  company Company        @relation(fields: [companyId], references: [id])
+  entries PayrollEntry[]
+
+  @@unique([companyId, year, month])
+  @@map("payroll_runs")
+  @@schema("tenant_template")
+}
+
+model PayrollEntry {
+  id             String  @id @default(uuid())
+  payrollRunId   String
+  companyId      String
+  employeeId     String
+  // Haberes imponibles
+  baseSalary     Decimal @db.Decimal(18, 2)
+  overtimePay    Decimal @default(0) @db.Decimal(18, 2)
+  bonusImponible Decimal @default(0) @db.Decimal(18, 2)
+  gratificacion  Decimal @default(0) @db.Decimal(18, 2)
+  // Haberes no imponibles
+  colacion       Decimal @default(0) @db.Decimal(18, 2)
+  movilizacion   Decimal @default(0) @db.Decimal(18, 2)
+  bonusNoImpon   Decimal @default(0) @db.Decimal(18, 2)
+  // Totales brutos
+  totalImponible Decimal @db.Decimal(18, 2)
+  totalHaberes   Decimal @db.Decimal(18, 2)
+  // Descuentos legales (empleado)
+  afpEmployee    Decimal @db.Decimal(18, 2)
+  healthEmployee Decimal @db.Decimal(18, 2)
+  cesantiaEmp    Decimal @db.Decimal(18, 2)
+  iue            Decimal @default(0) @db.Decimal(18, 2)
+  // Otros descuentos
+  otherDiscounts Decimal @default(0) @db.Decimal(18, 2)
+  // Sueldo líquido
+  netSalary      Decimal @db.Decimal(18, 2)
+  // Costo empleador
+  afpEmployer    Decimal @db.Decimal(18, 2)
+  mutual         Decimal @db.Decimal(18, 2)
+  cesantiaEr     Decimal @db.Decimal(18, 2)
+  totalEmployer  Decimal @db.Decimal(18, 2)
+  // Costo total empresa
+  totalCost      Decimal @db.Decimal(18, 2)
+  // Imputación
+  costCenterId   String?
+  projectId      String?
+  notes          String?
+
+  payrollRun PayrollRun @relation(fields: [payrollRunId], references: [id], onDelete: Cascade)
+  employee   Employee   @relation(fields: [employeeId], references: [id])
+
+  @@unique([payrollRunId, employeeId])
+  @@map("payroll_entries")
+  @@schema("tenant_template")
+}

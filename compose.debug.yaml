@@ -1,0 +1,6 @@
+services:
+  erp:
+    image: erp
+    build:
+      context: .
+      dockerfile: ./Dockerfile

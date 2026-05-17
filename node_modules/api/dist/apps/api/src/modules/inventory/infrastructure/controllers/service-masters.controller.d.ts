@@ -1,0 +1,70 @@
+import { PrismaService } from '../../../../shared/database/prisma.service';
+import { CreateServiceMasterDto } from '../../application/dtos/inventory.dto';
+export declare class ServiceMastersController {
+    private readonly prisma;
+    constructor(prisma: PrismaService);
+    list(companyId: string, search?: string): Promise<{
+        id: string;
+        isActive: boolean;
+        createdAt: Date;
+        updatedAt: Date;
+        name: string;
+        currency: string;
+        companyId: string;
+        description: string | null;
+        code: string;
+        taxCode: string | null;
+        accountCode: string | null;
+        unitOfMeasure: string;
+        serviceType: string;
+        standardPrice: import("@prisma/client/runtime/library").Decimal | null;
+    }[]>;
+    create(companyId: string, dto: CreateServiceMasterDto): Promise<{
+        id: string;
+        isActive: boolean;
+        createdAt: Date;
+        updatedAt: Date;
+        name: string;
+        currency: string;
+        companyId: string;
+        description: string | null;
+        code: string;
+        taxCode: string | null;
+        accountCode: string | null;
+        unitOfMeasure: string;
+        serviceType: string;
+        standardPrice: import("@prisma/client/runtime/library").Decimal | null;
+    }>;
+    update(id: string, companyId: string, dto: Partial<CreateServiceMasterDto>): Promise<{
+        id: string;
+        isActive: boolean;
+        createdAt: Date;
+        updatedAt: Date;
+        name: string;
+        currency: string;
+        companyId: string;
+        description: string | null;
+        code: string;
+        taxCode: string | null;
+        accountCode: string | null;
+        unitOfMeasure: string;
+        serviceType: string;
+        standardPrice: import("@prisma/client/runtime/library").Decimal | null;
+    }>;
+    deactivate(id: string): Promise<{
+        id: string;
+        isActive: boolean;
+        createdAt: Date;
+        updatedAt: Date;
+        name: string;
+        currency: string;
+        companyId: string;
+        description: string | null;
+        code: string;
+        taxCode: string | null;
+        accountCode: string | null;
+        unitOfMeasure: string;
+        serviceType: string;
+        standardPrice: import("@prisma/client/runtime/library").Decimal | null;
+    }>;
+}
