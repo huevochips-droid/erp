@@ -2,7 +2,9 @@ name: CI - API E2E
 
 on:
   push:
-    branches: [ main ]
+    branches:
+      - main
+      - 'feat/**'
   pull_request:
     branches: [ main ]
 
